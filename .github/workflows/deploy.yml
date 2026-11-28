@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -15,14 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Extract website
         run: |
@@ -37,7 +36,16 @@ jobs:
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages
           path: site
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+
+    steps:
       - name: Publish website
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
