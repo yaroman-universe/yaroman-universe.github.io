@@ -30,6 +30,10 @@ jobs:
           test -f site/index.html
           test -f site/sitemap.xml
 
+      - name: Google verification
+        run: |
+          printf '%s' 'google-site-verification: google1f09340db1b5153c.html' > site/google1f09340db1b5153c.html
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
