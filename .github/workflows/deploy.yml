@@ -26,7 +26,7 @@ jobs:
       - name: Extract website
         run: |
           mkdir -p site
-          unzip -q YAROMAN_UNIVERSE_V80_GitHub.zip -d site
+          unzip -q YAROMAN_UNIVERSE_V81_GitHub.zip -d site
           test -f site/index.html
           test -f site/sitemap.xml
 
