@@ -42,7 +42,7 @@ jobs:
           import json
           catalog = json.loads(Path('site/audio-catalog.json').read_bytes())
           expected = {
-              "YA82-Audio-01.zip": "a830e1f1ede80ec80186ad31f393f70e61996be2b74980e7805024d13b5c8ce0",
+              "YA82-Audio-01.zip": "a830e1f1ede80ec80186ad31f393f70e61996be2b74980e5024d13b5c8ce0",
               "YA82-Audio-02.zip": "56144b7c32514f4beef07b40d5893855b4fea233ca50c35dc560a5abe6af2d71",
               "YA82-Audio-03.zip": "ee37679a36094496740afd670903d6685b1ad65d1d973c1f0285aabb5276bdc4",
               "YA82-Audio-04.zip": "2e76847d17283ea3fac7fec6935017a908855898af1a80df737ad384228c0fb6",
@@ -83,6 +83,17 @@ jobs:
                   for part in packs:
                       name=part['name'];check(re.fullmatch(r'YA82-Audio-[0-9]{2}\.zip',name),'Unexpected part name')
                       path=pack_dir/name
+                      if not path.is_file():
+                          path=pack_dir/name.replace('-','_')
+                      if not path.is_file():
+                          stem=Path(name).stem.replace('-','_')
+                          pieces=[pack_dir/f'{stem}_part{i}.bin' for i in (1,2)]
+                          check(all(p.is_file() for p in pieces),'Missing archive or split parts '+name)
+                          check(sum(p.stat().st_size for p in pieces)==part['bytes'],'Split size mismatch '+name)
+                          path=temp/name
+                          with path.open('xb') as dest:
+                              for piece in pieces:
+                                  with piece.open('rb') as source:shutil.copyfileobj(source,dest,256*1024)
                       check(path.is_file() and path.stat().st_size==part['bytes']<=25*1024*1024 and sha_file(path)==part['sha256'],'Incorrect or missing '+name)
                       with ZipFile(path) as z:
                           names=z.namelist()
