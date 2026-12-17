@@ -42,7 +42,7 @@ jobs:
           import json
           catalog = json.loads(Path('site/audio-catalog.json').read_bytes())
           expected = {
-              "YA82-Audio-01.zip": "a830e1f1ede80ec80186ad31f393f70e61996be2b74980e5024d13b5c8ce0",
+              "YA82-Audio-01.zip": "a830e1f1ede80ec80186ad31f393f70e61996be2b74980e7805024d13b5c8ce0",
               "YA82-Audio-02.zip": "56144b7c32514f4beef07b40d5893855b4fea233ca50c35dc560a5abe6af2d71",
               "YA82-Audio-03.zip": "ee37679a36094496740afd670903d6685b1ad65d1d973c1f0285aabb5276bdc4",
               "YA82-Audio-04.zip": "2e76847d17283ea3fac7fec6935017a908855898af1a80df737ad384228c0fb6",
@@ -159,3 +159,4 @@ jobs:
       - name: Publish website
         id: deployment
         uses: actions/deploy-pages@v5
+        
