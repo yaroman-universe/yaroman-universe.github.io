@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_after_rights_confirmation:
+        description: "Publish V83. I confirm public distribution rights for all 23 recordings and collaborations."
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
-  actions: read
-  pages: write
-  id-token: write
+  pages: read
 
 concurrency:
   group: pages
@@ -18,24 +22,98 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Extract website
+      - name: Extract website to the runner staging directory
         run: |
-          mkdir -p site
-          unzip -q YAROMAN_UNIVERSE_V81_GitHub.zip -d site
+          cd "$RUNNER_TEMP"
+          mkdir site
+          unzip -q "$GITHUB_WORKSPACE/YAROMAN_UNIVERSE_V83_GitHub.zip" -d site
           test -f site/index.html
           test -f site/sitemap.xml
 
+      - name: Check original V82 package identities
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -  <<'PY_STAGE'
+          from pathlib import Path
+          import json
+          catalog = json.loads(Path('site/audio-catalog.json').read_bytes())
+          expected = {
+              "YA82-Audio-01.zip": "a830e1f1ede80ec80186ad31f393f70e61996be2b74980e7805024d13b5c8ce0",
+              "YA82-Audio-02.zip": "56144b7c32514f4beef07b40d5893855b4fea233ca50c35dc560a5abe6af2d71",
+              "YA82-Audio-03.zip": "ee37679a36094496740afd670903d6685b1ad65d1d973c1f0285aabb5276bdc4",
+              "YA82-Audio-04.zip": "2e76847d17283ea3fac7fec6935017a908855898af1a80df737ad384228c0fb6",
+              "YA82-Audio-05.zip": "7c0a61c92c0080f09909fb39e519f0e8a29758319340d088cf177f80bf1e7f69",
+              "YA82-Audio-06.zip": "821a123a9df434ed2716f1275e8e47b72870314ec052e3f320669f75c114ecc5",
+              "YA82-Audio-07.zip": "4ff69d9014636f0b52e2fb8225a0090f3dc767d5a26974576df15cae618d77c3",
+              "YA82-Audio-08.zip": "c10ce4e38d3af208d7640f55ebf0f1941ba5afbf893844939c4381c41194849c",
+              "YA82-Audio-09.zip": "17586a09e15e1e5c394f714de4100670709b30c67a3beb4330e12c4f23ec08cd",
+              "YA82-Audio-10.zip": "7adfc5e6f8729efb239fcd9cc4336c8d07880659fa37c9f4e691bcce8f38ef82"
+          }
+          listed = catalog['packages']
+          if len(listed) != len(expected) or {p['name']: p['sha256'] for p in listed} != expected:
+              raise ValueError('This release requires the ten original V82 audio packages.')
+          if len(catalog['recordings']) != 23:
+              raise ValueError('Expected exactly 23 recording entries.')
+          PY_STAGE
+
+      - name: Verify and stage 23 recordings
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 - --packs "$GITHUB_WORKSPACE/audio-packs" --site site <<'PY_AUDIO'
+          """Extract and verify the recording packages in a local Pages staging directory."""
+          import argparse,hashlib,json,re,shutil,tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          def check(condition,message):
+              if not condition:raise ValueError(message)
+          def sha_file(path):
+              with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          def stage(pack_dir,site):
+              meta=json.loads((site/'audio-catalog.json').read_bytes())
+              rows={r['path']:r for r in meta['recordings']};packs=meta['packages'];done=set()
+              check(len(rows)==23 and len({r['id'] for r in rows.values()})==12,'Expected 12 works and 23 distinct recordings.')
+              check(not (site/'audio').exists(),'Use a clean output folder for audio.')
+              with tempfile.TemporaryDirectory(dir=site.parent,prefix='recordings-') as temp_name:
+                  temp=Path(temp_name)
+                  for part in packs:
+                      name=part['name'];check(re.fullmatch(r'YA82-Audio-[0-9]{2}\.zip',name),'Unexpected part name')
+                      path=pack_dir/name
+                      check(path.is_file() and path.stat().st_size==part['bytes']<=25*1024*1024 and sha_file(path)==part['sha256'],'Incorrect or missing '+name)
+                      with ZipFile(path) as z:
+                          names=z.namelist()
+                          check(len(names)==len(set(names)) and set(names)==set(part['paths']),name+' contents')
+                          for rel in names:
+                              check(rel in rows and rel not in done and re.fullmatch(r'audio/[a-z0-9-]+/[a-z]+\.m4a',rel),rel)
+                              r=rows[rel];info=z.getinfo(rel)
+                              check(info.file_size==r['bytes'] and r['type']=='audio/mp4' and len(r['sha256'])==64,'Bad file '+rel)
+                              target=temp/rel;target.parent.mkdir(parents=True,exist_ok=True)
+                              with z.open(info) as source,target.open('xb') as dest:shutil.copyfileobj(source,dest,256*1024)
+                              check(target.stat().st_size==r['bytes'] and sha_file(target)==r['sha256'],'Recording hash mismatch '+rel)
+                              done.add(rel)
+                  check(done==set(rows),'Missing recording(s)')
+                  (temp/'audio').rename(site/'audio')
+              print(f'Verified {len(done)} recording files in {len(packs)} packages.')
+
+          if __name__=='__main__':
+              parser=argparse.ArgumentParser(description=__doc__)
+              parser.add_argument('--packs',type=Path,default=Path('audio-packs'))
+              parser.add_argument('--site',type=Path,default=Path('site'))
+              args=parser.parse_args();stage(args.packs,args.site)
+          PY_AUDIO
+
       - name: Google verification
         run: |
+          cd "$RUNNER_TEMP"
           printf '%s' 'google-site-verification: google1f09340db1b5153c.html' > site/google1f09340db1b5153c.html
 
       - name: Yandex verification
         run: |
+          cd "$RUNNER_TEMP"
           cat > site/yandex_a21ed4e22cea6cf4.html <<'EOF'
           <html>
             <head>
@@ -52,15 +130,21 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           name: github-pages
-          path: site
+          path: ${{ runner.temp }}/site
 
   deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_after_rights_confirmation == true
     needs: build
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
-
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Publish website
+        id: deployment
         uses: actions/deploy-pages@v5
